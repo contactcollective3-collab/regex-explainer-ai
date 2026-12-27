@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Regex Explainer AI</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 600px; margin: 40px auto; padding: 0 16px; }
+    textarea { width: 100%; box-sizing: border-box; font-family: monospace; padding: 8px; }
+    button { margin: 12px 0; padding: 8px 16px; cursor: pointer; }
+    pre { white-space: pre-wrap; background: #f4f4f4; padding: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Regex Explainer AI</h1>
+  <p>Paste any regex, get a plain-English explanation of what it does and where it breaks.</p>
+
+  <textarea id="regex" rows="3" placeholder="^\d{6}$"></textarea>
+  <button id="btn">Explain</button>
+  <pre id="output">Output will appear here.</pre>
+
+  <script>
+    const btn = document.getElementById('btn');
+    const output = document.getElementById('output');
+
+    btn.addEventListener('click', async () => {
+      const regex = document.getElementById('regex').value.trim();
+      if (!regex) {
+        output.textContent = 'Please paste a regex first.';
+        return;
+      }
+
+      output.textContent = 'Loading...';
+      try {
+        const res = await fetch('/api/explain', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ regex })
+        });
+        const data = await res.json();
+        output.textContent = data.explanation || data.error;
+      } catch (err) {
+        output.textContent = 'Request failed. Try again.';
+      }
+    });
+  </script>
+</body>
+</html>
