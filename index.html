@@ -3,46 +3,109 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Regex Explainer AI</title>
+  <title>Regex Debugger and Explainer</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 600px; margin: 40px auto; padding: 0 16px; }
-    textarea { width: 100%; box-sizing: border-box; font-family: monospace; padding: 8px; }
-    button { margin: 12px 0; padding: 8px 16px; cursor: pointer; }
-    pre { white-space: pre-wrap; background: #f4f4f4; padding: 12px; }
+    :root {
+      --bg: #0f172a; --panel: #1e293b; --line: #334155; --text: #e2e8f0;
+      --muted: #94a3b8; --accent: #38bdf8; --amber: #fbbf24; --red: #f87171;
+      --mono: ui-monospace, "Cascadia Code", Consolas, Menlo, monospace;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
+    header { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+    h1 { font-size: 16px; margin: 0 0 8px; }
+    h2 { font-size: 14px; margin: 0 0 6px; }
+    .pattern-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    input#pattern { flex: 1 1 260px; min-width: 0; }
+    input#pattern, textarea, .layer {
+      font: 15px/1.6 var(--mono); font-variant-ligatures: none;
+    }
+    input#pattern, .editor { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+    input#pattern { color: var(--text); padding: 8px 10px; }
+    .flags { display: flex; gap: 6px; }
+    .flags label { font-family: var(--mono); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; cursor: pointer; }
+    .flags label:has(:checked) { border-color: var(--accent); color: var(--accent); }
+    .flags input { margin: 0 4px 0 0; }
+    #patternView { font-family: var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.6em; margin-top: 6px; }
+    #error { color: var(--red); white-space: pre-wrap; font-family: var(--mono); }
+    main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; padding: 16px; }
+    .editor { position: relative; height: 320px; }
+    .layer {
+      position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 10px;
+      border: 0; white-space: pre-wrap; overflow-wrap: break-word; overflow-y: scroll;
+    }
+    #backdrop { color: transparent; pointer-events: none; }
+    textarea#test { background: transparent; color: var(--text); resize: none; }
+    mark { color: transparent; background: rgba(56, 189, 248, .3); border-radius: 2px; }
+    mark:nth-of-type(even) { background: rgba(167, 139, 250, .38); }
+    mark.zero { box-shadow: -1px 0 0 var(--amber), 1px 0 0 var(--amber); }
+    #status { color: var(--muted); margin: 6px 0 0; }
+    aside section { border-bottom: 1px solid var(--line); padding-bottom: 12px; margin-bottom: 12px; overflow-wrap: anywhere; }
+    #matches { max-height: 260px; overflow: auto; }
+    .warn-amber { color: var(--amber); }
+    .warn-red { color: var(--red); }
+    .empty { color: var(--muted); }
+    button { background: var(--accent); color: var(--bg); border: 0; border-radius: 6px; padding: 8px 14px; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: default; }
+    #aiOut { white-space: pre-wrap; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    @media (max-width: 760px) {
+      main { grid-template-columns: minmax(0, 1fr); }
+      .editor { height: 220px; }
+      input#pattern, textarea, .layer { font-size: 16px; }
+    }
   </style>
 </head>
 <body>
-  <h1>Regex Explainer AI</h1>
-  <p>Paste any regex, get a plain-English explanation of what it does and where it breaks.</p>
+  <header>
+    <h1>Regex Debugger and Explainer (JavaScript)</h1>
+    <div class="pattern-row">
+      <input id="pattern" type="text" aria-label="Regex pattern" placeholder="(\d{4})-(\d{2})"
+             spellcheck="false" autocomplete="off" autocapitalize="off">
+      <div class="flags">
+        <label title="Global"><input type="checkbox" value="g" checked>g</label>
+        <label title="Ignore case"><input type="checkbox" value="i">i</label>
+        <label title="Multiline"><input type="checkbox" value="m">m</label>
+        <label title="Dot matches newline"><input type="checkbox" value="s">s</label>
+        <label title="Unicode"><input type="checkbox" value="u">u</label>
+      </div>
+    </div>
+    <div id="patternView"></div>
+    <div id="error" role="alert"></div>
+  </header>
 
-  <textarea id="regex" rows="3" placeholder="^\d{6}$"></textarea>
-  <button id="btn">Explain</button>
-  <pre id="output">Output will appear here.</pre>
+  <main>
+    <div>
+      <h2><label for="test">Test string</label></h2>
+      <div class="editor">
+        <div id="backdrop" class="layer" aria-hidden="true"></div>
+        <textarea id="test" class="layer" spellcheck="false" placeholder="Type or paste text to test against"></textarea>
+      </div>
+      <p id="status"></p>
+    </div>
 
-  <script>
-    const btn = document.getElementById('btn');
-    const output = document.getElementById('output');
+    <aside>
+      <section>
+        <h2>Warnings</h2>
+        <div id="warnings" class="empty">No warnings.</div>
+      </section>
+      <section>
+        <h2>Explanation</h2>
+        <div id="explanation" class="empty">Type a pattern to see what each part does.</div>
+      </section>
+      <section>
+        <h2>Matches</h2>
+        <div id="matches" class="empty">No matches yet.</div>
+      </section>
+      <section>
+        <button id="aiBtn" type="button" disabled>Explain with AI</button>
+        <div id="aiOut"></div>
+      </section>
+    </aside>
+  </main>
 
-    btn.addEventListener('click', async () => {
-      const regex = document.getElementById('regex').value.trim();
-      if (!regex) {
-        output.textContent = 'Please paste a regex first.';
-        return;
-      }
-
-      output.textContent = 'Loading...';
-      try {
-        const res = await fetch('/api/explain', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ regex })
-        });
-        const data = await res.json();
-        output.textContent = data.explanation || data.error;
-      } catch (err) {
-        output.textContent = 'Request failed. Try again.';
-      }
-    });
-  </script>
+  <script src="parser.js" defer></script>
+  <script src="app.js" defer></script>
 </body>
 </html>
